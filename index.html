@@ -1,0 +1,410 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover" />
+  <meta name="theme-color" content="#090c10" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <meta name="apple-mobile-web-app-title" content="StrikeFront" />
+  <link rel="manifest" href="/manifest.json" />
+  <link rel="apple-touch-icon" href="/api/icon?size=192" />
+  <title>STRIKEFRONT OPS — 3D Tactical FPS</title>
+
+  <script type="importmap">
+  {
+    "imports": {
+      "three": "https://cdn.jsdelivr.net/npm/three@0.170.0/build/three.module.js"
+    }
+  }
+  </script>
+  <link rel="stylesheet" href="/css/style.css" />
+</head>
+<body>
+
+  <!-- UPDATE NOTIFICATION BANNER -->
+  <div id="update-banner" class="hidden">
+    <span>PEMBARUAN VERSI TERSEDIA</span>
+    <button id="btn-apply-update" class="btn-amber-sm">UPDATE SEKARANG</button>
+  </div>
+
+  <!-- 1. WAJIB INSTALL PWA LOCK SCREEN -->
+  <section id="pwa-lock-screen" class="screen">
+    <div class="lock-grid-bg"></div>
+    <div class="lock-card">
+      <div class="lock-badge">WAJIB INSTALL APLIKASI (PWA)</div>
+      <div class="lock-emblem">
+        <img src="/api/icon?size=192" alt="StrikeFront Icon" />
+      </div>
+      <h1 class="brand-title">STRIKEFRONT <span>OPS</span></h1>
+      <p class="lock-subtitle">
+        Akses browser terkunci. Game FPS 3D HD ini wajib diinstall sebagai aplikasi PWA agar berjalan layar penuh (Fullscreen), landscape otomatis, dan menyimpan aset 3D di perangkat.
+      </p>
+
+      <div class="lock-specs">
+        <div><strong>ENGINE</strong><span>WebGL 3D PBR</span></div>
+        <div><strong>MODE</strong><span>TDM 5v5 AI</span></div>
+        <div><strong>OFFLINE</strong><span>Siap Offline</span></div>
+      </div>
+
+      <button id="btn-install-pwa" class="btn-primary-install hidden">
+        INSTALL STRIKEFRONT OPS
+      </button>
+
+      <div id="install-done-box" class="install-status hidden">
+        <strong>BERHASIL DIINSTALL!</strong>
+        <p>Tutup browser ini, lalu buka <b>StrikeFront</b> langsung dari ikon di Layar Utama (Home Screen) HP kamu.</p>
+      </div>
+
+      <div id="manual-install-guide" class="manual-guide">
+        <div class="guide-title">CARA INSTALL MANUAL:</div>
+        <ol id="guide-steps">
+          <li>Ketuk ikon menu browser (<b>⋮</b> di Chrome Android atau ikon <b>Share</b> di Safari iOS).</li>
+          <li>Pilih <b>"Install aplikasi"</b> atau <b>"Tambahkan ke Layar utama"</b>.</li>
+          <li>Buka game dari ikon <b>StrikeFront</b> yang muncul di Layar Utama.</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <!-- 2. PORTRAIT ORIENTATION BLOCKER (IN PWA MODE) -->
+  <div id="rotate-overlay" class="hidden">
+    <div class="rotate-box">
+      <div class="phone-icon"></div>
+      <h2>PUTAR HP KE LANDSCAPE</h2>
+      <p>STRIKEFRONT OPS memerlukan layar horizontal untuk kontrol tempur FPS.</p>
+      <button id="btn-force-landscape" class="btn-tactical">KUNCI FULLSCREEN LANDSCAPE</button>
+    </div>
+  </div>
+
+  <!-- 3. IN-GAME PATCHER / ASSET LOADER -->
+  <section id="patcher-screen" class="screen hidden">
+    <div class="patcher-inner">
+      <div class="patcher-top">
+        <span class="tag">VER 1.0.0-MVP</span>
+        <span class="tag-cyan">STANDALONE PWA VERIFIED</span>
+      </div>
+      <h1 class="brand-title">STRIKEFRONT <span>OPS</span></h1>
+      <p id="patcher-status" class="patcher-status">Memverifikasi integritas cache...</p>
+      <div class="progress-track">
+        <div id="patcher-bar" class="progress-fill"></div>
+      </div>
+      <div class="patcher-meta">
+        <span id="patcher-step">INIT</span>
+        <span id="patcher-percent">0%</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- 4. TACTICAL LOBBY SCREEN -->
+  <section id="lobby-screen" class="screen hidden">
+    <canvas id="lobby-canvas"></canvas>
+    <div class="lobby-vignette"></div>
+
+    <header class="lobby-header">
+      <div class="profile-pill" id="btn-open-profile">
+        <div class="rank-emblem" id="lobby-rank-badge">TR</div>
+        <div class="profile-meta">
+          <div class="profile-name-row">
+            <span id="lobby-nickname">OPERATOR</span>
+            <span class="rank-label" id="lobby-rank-name">TRAINEE</span>
+          </div>
+          <div class="exp-bar-mini"><div id="lobby-exp-fill"></div></div>
+        </div>
+      </div>
+
+      <div class="lobby-right-bar">
+        <div class="credit-pill">
+          <span class="credit-dot"></span>
+          <span id="lobby-credits">1,000</span>
+          <small>PTS</small>
+        </div>
+        <button id="btn-open-settings" class="btn-icon-tac">SETTINGS</button>
+      </div>
+    </header>
+
+    <main class="lobby-body">
+      <aside class="lobby-left-panel">
+        <div class="panel-label">PRIMARY LOADOUT</div>
+        <div id="weapon-list" class="weapon-selector"></div>
+
+        <div class="weapon-stats-box">
+          <div class="wstat-header">
+            <span id="stat-w-name">M4A1-TAC</span>
+            <span id="stat-w-class" class="tag-amber">ASSAULT RIFLE</span>
+          </div>
+          <div class="stat-row"><span>DMG</span><div class="sbar"><i id="bar-dmg"></i></div></div>
+          <div class="stat-row"><span>ROF</span><div class="sbar"><i id="bar-rof"></i></div></div>
+          <div class="stat-row"><span>ACC</span><div class="sbar"><i id="bar-acc"></i></div></div>
+          <div class="stat-row"><span>MOB</span><div class="sbar"><i id="bar-mob"></i></div></div>
+        </div>
+      </aside>
+
+      <div class="lobby-center-hint">
+        <span>GESER UNTUK PUTAR SENJATA 3D</span>
+      </div>
+
+      <aside class="lobby-right-panel">
+        <div class="map-card">
+          <div class="map-card-top">
+            <span class="tag-amber">MAP 01</span>
+            <span class="tag-cyan">5v5 AI BOT</span>
+          </div>
+          <h3>WAREHOUSE CARGO</h3>
+          <p>Team Deathmatch • Target 40 Kill • 5 Menit</p>
+          <div class="diff-row">
+            <span>BOT LEVEL:</span>
+            <select id="lobby-bot-diff">
+              <option value="easy">EASY</option>
+              <option value="normal" selected>NORMAL</option>
+              <option value="hard">HARD</option>
+              <option value="veteran">VETERAN</option>
+            </select>
+          </div>
+        </div>
+
+        <div class="stats-mini-grid">
+          <div><small>K/D RATIO</small><strong id="lobby-kd">0.00</strong></div>
+          <div><small>HEADSHOT</small><strong id="lobby-hs">0%</strong></div>
+          <div><small>TOTAL KILL</small><strong id="lobby-kills">0</strong></div>
+          <div><small>WINS</small><strong id="lobby-wins">0</strong></div>
+        </div>
+
+        <button id="btn-deploy-match" class="btn-deploy">
+          <span>DEPLOY MATCH</span>
+          <small>TEAM DEATHMATCH 5v5</small>
+        </button>
+      </aside>
+    </main>
+
+    <!-- MODAL PROFILE -->
+    <div id="modal-profile" class="modal hidden">
+      <div class="modal-box">
+        <div class="modal-head">
+          <h3>PROFIL OPERATOR</h3>
+          <button class="btn-close-modal" data-close="modal-profile">✕</button>
+        </div>
+        <div class="modal-content">
+          <label class="field-label">CALLSIGN / NICKNAME</label>
+          <input type="text" id="input-nickname" maxlength="16" placeholder="Masukkan nickname..." />
+          <div class="profile-summary" id="profile-detail-stats"></div>
+        </div>
+        <div class="modal-foot">
+          <button id="btn-save-profile" class="btn-amber-sm">SIMPAN CALLSIGN</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MODAL SETTINGS -->
+    <div id="modal-settings" class="modal hidden">
+      <div class="modal-box">
+        <div class="modal-head">
+          <h3>PENGATURAN SISTEM</h3>
+          <button class="btn-close-modal" data-close="modal-settings">✕</button>
+        </div>
+        <div class="modal-content settings-grid">
+          <div class="set-item">
+            <label>KUALITAS GRAFIS</label>
+            <select id="set-graphics">
+              <option value="low">LOW (Hemat Baterai / 60FPS)</option>
+              <option value="medium">MEDIUM (HD Seimbang)</option>
+              <option value="high">HIGH (Ultra HD PBR)</option>
+            </select>
+          </div>
+          <div class="set-item">
+            <label>SENSITIVITAS KAMERA: <b id="val-sens">1.0</b></label>
+            <input type="range" id="set-sens" min="0.3" max="2.5" step="0.1" value="1.0" />
+          </div>
+          <div class="set-item">
+            <label>SENSITIVITAS ADS / SCOPE: <b id="val-ads-sens">0.5</b></label>
+            <input type="range" id="set-ads-sens" min="0.2" max="1.5" step="0.1" value="0.5" />
+          </div>
+          <div class="set-item">
+            <label>VOLUME AUDIO: <b id="val-vol">80%</b></label>
+            <input type="range" id="set-vol" min="0" max="100" step="5" value="80" />
+          </div>
+          <div class="set-item set-toggle">
+            <label>AIM ASSIST SENTUH</label>
+            <input type="checkbox" id="set-aim-assist" checked />
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button id="btn-reset-data" class="btn-danger-sm">RESET PROFIL</button>
+          <button id="btn-save-settings" class="btn-amber-sm">SIMPAN</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <!-- 5. IN-GAME ARENA & HUD -->
+  <section id="game-screen" class="screen hidden">
+    <canvas id="game-canvas"></canvas>
+
+    <!-- SNIPER SCOPE OVERLAY -->
+    <div id="sniper-scope" class="hidden">
+      <div class="scope-circle">
+        <div class="scope-line-h"></div>
+        <div class="scope-line-v"></div>
+        <div class="scope-dot"></div>
+      </div>
+    </div>
+
+    <!-- DAMAGE VIGNETTE & DIRECTIONAL INDICATOR -->
+    <div id="damage-vignette"></div>
+    <div id="damage-indicator-wrap">
+      <div id="damage-arc"></div>
+    </div>
+
+    <!-- TOP HUD -->
+    <div class="hud-top">
+      <div class="minimap-wrap">
+        <canvas id="minimap-canvas" width="124" height="124"></canvas>
+        <span class="minimap-tag">WAREHOUSE</span>
+      </div>
+
+      <div class="scoreboard-bar">
+        <div class="team-score alpha">
+          <small>ALPHA</small>
+          <strong id="hud-score-alpha">0</strong>
+        </div>
+        <div class="match-timer">
+          <span id="hud-timer">05:00</span>
+          <small>TARGET 40</small>
+        </div>
+        <div class="team-score bravo">
+          <strong id="hud-score-bravo">0</strong>
+          <small>BRAVO</small>
+        </div>
+      </div>
+
+      <div class="hud-top-right">
+        <div class="hud-util-btns">
+          <button id="btn-hud-scoreboard" class="btn-hud-mini">TAB</button>
+          <button id="btn-hud-pause" class="btn-hud-mini">MENU</button>
+        </div>
+        <div id="kill-feed"></div>
+      </div>
+    </div>
+
+    <!-- CENTER CROSSHAIR & BANNERS -->
+    <div id="crosshair">
+      <span class="ch-t"></span>
+      <span class="ch-b"></span>
+      <span class="ch-l"></span>
+      <span class="ch-r"></span>
+      <span class="ch-dot"></span>
+    </div>
+    <div id="hitmarker" class="hidden"></div>
+    <div id="kill-banner" class="hidden">
+      <div id="kill-banner-title">HEADSHOT</div>
+      <div id="kill-banner-sub">+150 EXP</div>
+    </div>
+    <div id="reload-bar-wrap" class="hidden">
+      <span>RELOADING...</span>
+      <div class="reload-track"><div id="reload-fill"></div></div>
+    </div>
+
+    <!-- BOTTOM STATUS HUD -->
+    <div class="hud-bottom-center">
+      <div class="vital-box">
+        <div class="vital-row">
+          <span class="v-lbl">HP</span>
+          <div class="v-bar hp"><i id="hud-hp-fill"></i></div>
+          <strong id="hud-hp-val">100</strong>
+        </div>
+        <div class="vital-row">
+          <span class="v-lbl">ARM</span>
+          <div class="v-bar arm"><i id="hud-arm-fill"></i></div>
+          <strong id="hud-arm-val">50</strong>
+        </div>
+      </div>
+
+      <div class="weapon-hud-box">
+        <div class="weapon-slots">
+          <button class="w-slot active" data-slot="0">1 <small id="slot-name-0">M4A1</small></button>
+          <button class="w-slot" data-slot="1">2 <small>GLOCK</small></button>
+          <button class="w-slot" data-slot="2">3 <small>KNIFE</small></button>
+        </div>
+        <div class="ammo-readout">
+          <strong id="hud-ammo-mag">30</strong>
+          <span>/</span>
+          <small id="hud-ammo-res">120</small>
+        </div>
+      </div>
+    </div>
+
+    <!-- MOBILE TOUCH CONTROLS -->
+    <div id="touch-controls">
+      <div id="joy-zone">
+        <div id="joy-base">
+          <div id="joy-knob"></div>
+        </div>
+      </div>
+      <div id="aim-zone"></div>
+
+      <button id="btn-fire-left" class="t-btn t-fire-l">FIRE</button>
+      <button id="btn-fire-right" class="t-btn t-fire-r">FIRE</button>
+      <button id="btn-ads" class="t-btn t-ads">ADS</button>
+      <button id="btn-reload" class="t-btn t-reload">R</button>
+      <button id="btn-jump" class="t-btn t-jump">JMP</button>
+      <button id="btn-crouch" class="t-btn t-crouch">CRH</button>
+    </div>
+
+    <!-- RESPAWN OVERLAY -->
+    <div id="respawn-overlay" class="overlay-center hidden">
+      <div class="respawn-card">
+        <div class="respawn-killed-by" id="respawn-killer">DIELIMINASI OLEH BOT</div>
+        <div class="respawn-timer">RESPAWN DALAM <span id="respawn-count">3</span>s</div>
+        <div class="respawn-swap">
+          <small>GANTI SENJATA PRIMARY:</small>
+          <div id="respawn-weapon-btns"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- PAUSE / SCOREBOARD OVERLAY -->
+    <div id="pause-overlay" class="overlay-center hidden">
+      <div class="scoreboard-modal">
+        <div class="modal-head">
+          <h3>SCOREBOARD — WAREHOUSE TDM</h3>
+          <button id="btn-resume-game" class="btn-amber-sm">LANJUTKAN</button>
+        </div>
+        <div class="sb-tables">
+          <div>
+            <h4 class="sb-alpha">ALPHA TEAM</h4>
+            <table id="sb-table-alpha"></table>
+          </div>
+          <div>
+            <h4 class="sb-bravo">BRAVO TEAM</h4>
+            <table id="sb-table-bravo"></table>
+          </div>
+        </div>
+        <div class="modal-foot">
+          <button id="btn-quit-match" class="btn-danger-sm">KELUAR KE LOBBY</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- MATCH END SUMMARY OVERLAY -->
+    <div id="end-overlay" class="overlay-center hidden">
+      <div class="end-card">
+        <div id="end-result-badge" class="end-badge victory">VICTORY</div>
+        <div id="end-score-line" class="end-score-line">40 — 28</div>
+        <div class="end-stats-row">
+          <div><small>KILLS</small><strong id="end-kills">0</strong></div>
+          <div><small>DEATHS</small><strong id="end-deaths">0</strong></div>
+          <div><small>HEADSHOT</small><strong id="end-hs">0</strong></div>
+          <div><small>REWARD</small><strong id="end-reward">+250 PTS</strong></div>
+        </div>
+        <div id="end-rankup" class="rankup-banner hidden">RANK UP!</div>
+        <div class="end-actions">
+          <button id="btn-end-lobby" class="btn-tactical">KEMBALI KE LOBBY</button>
+          <button id="btn-end-rematch" class="btn-amber-sm">MAIN LAGI</button>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <script type="module" src="/js/main.js"></script>
+</body>
+</html>
