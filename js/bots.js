@@ -12,61 +12,80 @@ const DIFF_CONFIG = {
   veteran: { react: 0.16, spread: 0.032, fireMul: 0.82, speed: 6.1, dmgMul: 1.22 }
 };
 
-function createSoldierModel(botId, team) {
+// Pre-allocated scratch vectors (zero per-frame GC allocation)
+const _playerEye = new THREE.Vector3();
+const _eye = new THREE.Vector3();
+const _otherEye = new THREE.Vector3();
+const _losDir = new THREE.Vector3();
+const _shotEnd = new THREE.Vector3();
+const _toBot = new THREE.Vector3();
+const _playerRight = new THREE.Vector3();
+
+function createSharedBotAssets() {
+  const geo = {
+    leg: new THREE.BoxGeometry(0.19, 0.78, 0.22),
+    torso: new THREE.BoxGeometry(0.48, 0.66, 0.28),
+    vest: new THREE.BoxGeometry(0.52, 0.46, 0.32),
+    band: new THREE.BoxGeometry(0.56, 0.08, 0.14),
+    arm: new THREE.BoxGeometry(0.15, 0.54, 0.16),
+    head: new THREE.BoxGeometry(0.28, 0.28, 0.28),
+    helmet: new THREE.BoxGeometry(0.32, 0.16, 0.32),
+    visor: new THREE.BoxGeometry(0.26, 0.07, 0.06),
+    rifle: new THREE.BoxGeometry(0.08, 0.10, 0.62),
+    flash: new THREE.SphereGeometry(0.10, 5, 5)
+  };
+
+  // MeshLambertMaterial: jauh lebih ringan di GPU HP dibanding MeshStandardMaterial
+  const mat = {
+    alphaUniform: new THREE.MeshLambertMaterial({ color: 0x1e3a5f }),
+    bravoUniform: new THREE.MeshLambertMaterial({ color: 0x4c1d24 }),
+    vest: new THREE.MeshLambertMaterial({ color: 0x1f252e }),
+    skin: new THREE.MeshLambertMaterial({ color: 0xc69977 }),
+    alphaAccent: new THREE.MeshBasicMaterial({ color: 0x38bdf8 }),
+    bravoAccent: new THREE.MeshBasicMaterial({ color: 0xef4444 }),
+    gun: new THREE.MeshLambertMaterial({ color: 0x151920 }),
+    flash: new THREE.MeshBasicMaterial({ color: 0xffd166 })
+  };
+
+  return { geo, mat };
+}
+
+function createSoldierModel(botId, team, assets) {
   const root = new THREE.Group();
   const isAlpha = team === 'alpha';
-  const uniformMat = new THREE.MeshStandardMaterial({
-    color: isAlpha ? 0x1e3a5f : 0x4c1d24,
-    roughness: 0.78
-  });
-  const vestMat = new THREE.MeshStandardMaterial({
-    color: 0x1f252e,
-    roughness: 0.65,
-    metalness: 0.25
-  });
-  const skinMat = new THREE.MeshStandardMaterial({ color: 0xc69977, roughness: 0.8 });
-  const accentMat = new THREE.MeshBasicMaterial({ color: isAlpha ? 0x38bdf8 : 0xef4444 });
-  const gunMat = new THREE.MeshStandardMaterial({ color: 0x151920, roughness: 0.4, metalness: 0.7 });
+  const uniformMat = isAlpha ? assets.mat.alphaUniform : assets.mat.bravoUniform;
+  const accentMat = isAlpha ? assets.mat.alphaAccent : assets.mat.bravoAccent;
+  const { geo, mat } = assets;
 
   const hitMeshes = [];
-  const makePart = (geo, mat, x, y, z, hitbox) => {
-    const m = new THREE.Mesh(geo, mat);
+  const makePart = (geometry, material, x, y, z, hitbox) => {
+    const m = new THREE.Mesh(geometry, material);
     m.position.set(x, y, z);
-    m.castShadow = true;
     m.userData = { botId, hitbox };
     root.add(m);
     if (hitbox) hitMeshes.push(m);
     return m;
   };
 
-  // Legs
-  const legL = makePart(new THREE.BoxGeometry(0.19, 0.78, 0.22), uniformMat, -0.14, 0.39, 0, 'limb');
-  const legR = makePart(new THREE.BoxGeometry(0.19, 0.78, 0.22), uniformMat,  0.14, 0.39, 0, 'limb');
+  const legL = makePart(geo.leg, uniformMat, -0.14, 0.39, 0, 'limb');
+  const legR = makePart(geo.leg, uniformMat,  0.14, 0.39, 0, 'limb');
 
-  // Torso + Tactical Vest
-  makePart(new THREE.BoxGeometry(0.48, 0.66, 0.28), uniformMat, 0, 1.10, 0, 'body');
-  makePart(new THREE.BoxGeometry(0.52, 0.46, 0.32), vestMat, 0, 1.12, 0, 'body');
-  // Team shoulder bands
-  makePart(new THREE.BoxGeometry(0.56, 0.08, 0.14), accentMat, 0, 1.36, 0, 'body');
+  makePart(geo.torso, uniformMat, 0, 1.10, 0, 'body');
+  makePart(geo.vest, mat.vest, 0, 1.12, 0, 'body');
+  makePart(geo.band, accentMat, 0, 1.36, 0, 'body');
 
-  // Arms
-  makePart(new THREE.BoxGeometry(0.15, 0.54, 0.16), uniformMat, -0.32, 1.12, 0.06, 'limb');
-  makePart(new THREE.BoxGeometry(0.15, 0.54, 0.16), uniformMat,  0.32, 1.12, 0.12, 'limb');
+  makePart(geo.arm, uniformMat, -0.32, 1.12, 0.06, 'limb');
+  makePart(geo.arm, uniformMat,  0.32, 1.12, 0.12, 'limb');
 
-  // Head + Tactical Helmet + Glowing Team Visor
-  makePart(new THREE.BoxGeometry(0.28, 0.28, 0.28), skinMat, 0, 1.58, 0, 'head');
-  makePart(new THREE.BoxGeometry(0.32, 0.16, 0.32), vestMat, 0, 1.68, 0, 'head');
-  makePart(new THREE.BoxGeometry(0.26, 0.07, 0.06), accentMat, 0, 1.60, 0.14, 'head');
+  makePart(geo.head, mat.skin, 0, 1.58, 0, 'head');
+  makePart(geo.helmet, mat.vest, 0, 1.68, 0, 'head');
+  makePart(geo.visor, accentMat, 0, 1.60, 0.14, 'head');
 
-  // Bot Rifle + Muzzle Flash
-  const rifle = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.10, 0.62), gunMat);
+  const rifle = new THREE.Mesh(geo.rifle, mat.gun);
   rifle.position.set(0.24, 1.14, 0.36);
   root.add(rifle);
 
-  const flash = new THREE.Mesh(
-    new THREE.SphereGeometry(0.10, 6, 6),
-    new THREE.MeshBasicMaterial({ color: 0xffd166 })
-  );
+  const flash = new THREE.Mesh(geo.flash, mat.flash);
   flash.position.set(0.24, 1.15, 0.72);
   flash.visible = false;
   root.add(flash);
@@ -82,6 +101,9 @@ export class BotManager {
     this.cb = callbacks;
     this.bots = [];
     this.raycaster = new THREE.Raycaster();
+    this.assets = createSharedBotAssets();
+    this._enemyHitMeshes = [];
+    this._hitCacheDirty = true;
 
     let id = 0;
     ALPHA_NAMES.forEach((name, idx) => {
@@ -93,7 +115,7 @@ export class BotManager {
   }
 
   _createBot(id, name, team, spawnPos) {
-    const model = createSoldierModel(id, team);
+    const model = createSoldierModel(id, team, this.assets);
     model.root.position.copy(spawnPos);
     this.scene.add(model.root);
 
@@ -111,6 +133,9 @@ export class BotManager {
       waypointIdx: Math.floor(Math.random() * this.mapData.waypoints.length),
       fireCooldown: 0.4 + Math.random() * 0.5,
       reactTimer: 0,
+      // Staggered scan timer agar tidak semua bot raycast di frame yang sama
+      scanTimer: id * 0.024,
+      cachedTarget: null,
       strafeDir: Math.random() > 0.5 ? 1 : -1,
       strafeSwap: 1.2 + Math.random(),
       walkPhase: Math.random() * 6,
@@ -120,17 +145,24 @@ export class BotManager {
   }
 
   getEnemyHitMeshes() {
-    const list = [];
-    for (const b of this.bots) {
-      if (b.alive && b.team === 'bravo') {
-        for (const m of b.model.hitMeshes) list.push(m);
+    if (this._hitCacheDirty) {
+      this._enemyHitMeshes.length = 0;
+      for (let i = 0; i < this.bots.length; i++) {
+        const b = this.bots[i];
+        if (b.alive && b.team === 'bravo') {
+          const hm = b.model.hitMeshes;
+          for (let j = 0; j < hm.length; j++) {
+            this._enemyHitMeshes.push(hm[j]);
+          }
+        }
       }
+      this._hitCacheDirty = false;
     }
-    return list;
+    return this._enemyHitMeshes;
   }
 
   getBotById(id) {
-    return this.bots.find((b) => b.id === id);
+    return this.bots[id] || null;
   }
 
   damageBot(bot, amount, attackerName, attackerTeam, weaponName, isHeadshot, isPlayerAttacker = false) {
@@ -141,9 +173,11 @@ export class BotManager {
       bot.hp = 0;
       bot.deaths += 1;
       bot.respawnTimer = 3.5;
+      bot.cachedTarget = null;
       bot.model.root.rotation.x = -Math.PI / 2;
       bot.model.root.position.y = 0.2;
       bot.model.flash.visible = false;
+      if (bot.team === 'bravo') this._hitCacheDirty = true;
 
       if (this.cb.onBotKilled) {
         this.cb.onBotKilled(bot, attackerName, attackerTeam, weaponName, isHeadshot, isPlayerAttacker);
@@ -153,21 +187,49 @@ export class BotManager {
     return false;
   }
 
-  _hasLineOfSight(fromPos, toPos) {
-    const dir = new THREE.Vector3().subVectors(toPos, fromPos);
-    const dist = dir.length();
+  _hasLineOfSight(fromPos, toPos, dist) {
     if (dist < 0.5) return true;
-    dir.normalize();
-    this.raycaster.set(fromPos, dir);
+    _losDir.subVectors(toPos, fromPos).multiplyScalar(1 / dist);
+    this.raycaster.set(fromPos, _losDir);
     this.raycaster.far = dist - 0.3;
     const hits = this.raycaster.intersectObjects(this.mapData.colliderMeshes, false);
     return hits.length === 0;
   }
 
-  update(dt, playerState) {
-    const playerEye = new THREE.Vector3(playerState.pos.x, playerState.pos.y + 1.45, playerState.pos.z);
+  _scanTarget(bot, eye, playerState) {
+    let bestTarget = null;
+    let bestDist = 34;
 
-    for (const bot of this.bots) {
+    if (bot.team === 'bravo' && playerState.alive) {
+      const d = eye.distanceTo(_playerEye);
+      if (d < bestDist && this._hasLineOfSight(eye, _playerEye, d)) {
+        bestDist = d;
+        bestTarget = 'player';
+      }
+    }
+
+    for (let j = 0; j < this.bots.length; j++) {
+      const other = this.bots[j];
+      if (!other.alive || other.team === bot.team) continue;
+      const op = other.model.root.position;
+      _otherEye.set(op.x, 1.45, op.z);
+      const d = eye.distanceTo(_otherEye);
+      if (d < bestDist && this._hasLineOfSight(eye, _otherEye, d)) {
+        bestDist = d;
+        bestTarget = other;
+      }
+    }
+
+    return bestTarget;
+  }
+
+  update(dt, playerState) {
+    _playerEye.set(playerState.pos.x, playerState.pos.y + 1.45, playerState.pos.z);
+    _playerRight.set(Math.cos(playerState.yaw), 0, -Math.sin(playerState.yaw));
+
+    for (let i = 0; i < this.bots.length; i++) {
+      const bot = this.bots[i];
+
       if (bot.flashTimer > 0) {
         bot.flashTimer -= dt;
         if (bot.flashTimer <= 0) bot.model.flash.visible = false;
@@ -183,40 +245,38 @@ export class BotManager {
           bot.model.root.rotation.set(0, bot.team === 'alpha' ? Math.PI : 0, 0);
           bot.hp = 100;
           bot.alive = true;
+          bot.cachedTarget = null;
           bot.waypointIdx = Math.floor(Math.random() * this.mapData.waypoints.length);
+          if (bot.team === 'bravo') this._hitCacheDirty = true;
         }
         continue;
       }
 
       const pos = bot.model.root.position;
-      const eye = new THREE.Vector3(pos.x, 1.45, pos.z);
+      _eye.set(pos.x, 1.45, pos.z);
 
-      // Find nearest visible enemy (player or opposing bot)
-      let target = null;
-      let bestDist = 34;
-
-      if (bot.team === 'bravo' && playerState.alive) {
-        const d = eye.distanceTo(playerEye);
-        if (d < bestDist && this._hasLineOfSight(eye, playerEye)) {
-          bestDist = d;
-          target = { isPlayer: true, pos: playerEye };
-        }
+      // Throttled LOS target scan (~5-6x per second per bot)
+      bot.scanTimer -= dt;
+      if (bot.scanTimer <= 0) {
+        bot.scanTimer = 0.17 + Math.random() * 0.05;
+        bot.cachedTarget = this._scanTarget(bot, _eye, playerState);
+      } else if (bot.cachedTarget === 'player') {
+        if (!playerState.alive) bot.cachedTarget = null;
+      } else if (bot.cachedTarget && !bot.cachedTarget.alive) {
+        bot.cachedTarget = null;
       }
 
-      for (const other of this.bots) {
-        if (!other.alive || other.team === bot.team) continue;
-        const oEye = new THREE.Vector3(other.model.root.position.x, 1.45, other.model.root.position.z);
-        const d = eye.distanceTo(oEye);
-        if (d < bestDist && this._hasLineOfSight(eye, oEye)) {
-          bestDist = d;
-          target = { isPlayer: false, bot: other, pos: oEye };
-        }
-      }
+      const target = bot.cachedTarget;
 
       if (target) {
-        // Face target
-        const dx = target.pos.x - pos.x;
-        const dz = target.pos.z - pos.z;
+        const isPlayer = target === 'player';
+        const tx = isPlayer ? _playerEye.x : target.model.root.position.x;
+        const ty = isPlayer ? _playerEye.y : 1.45;
+        const tz = isPlayer ? _playerEye.z : target.model.root.position.z;
+
+        const dx = tx - pos.x;
+        const dz = tz - pos.z;
+        const dist = Math.hypot(dx, dz);
         bot.model.root.rotation.y = Math.atan2(dx, dz);
 
         // Tactical strafe
@@ -225,10 +285,10 @@ export class BotManager {
           bot.strafeDir *= -1;
           bot.strafeSwap = 0.8 + Math.random() * 1.1;
         }
-        const right = new THREE.Vector3(Math.cos(bot.model.root.rotation.y), 0, -Math.sin(bot.model.root.rotation.y));
-        const strafeSpeed = this.diff.speed * 0.52 * bot.strafeDir;
-        pos.x += right.x * strafeSpeed * dt;
-        pos.z += right.z * strafeSpeed * dt;
+        const ry = bot.model.root.rotation.y;
+        const strafeStep = this.diff.speed * 0.52 * bot.strafeDir * dt;
+        pos.x += Math.cos(ry) * strafeStep;
+        pos.z += -Math.sin(ry) * strafeStep;
 
         // Shoot after reaction delay
         bot.reactTimer += dt;
@@ -239,32 +299,32 @@ export class BotManager {
           bot.flashTimer = 0.055;
           bot.radarReveal = 1.6;
 
-          // Spatial audio relative to player
           const distToPlayer = pos.distanceTo(playerState.pos);
-          const toBot = new THREE.Vector3().subVectors(pos, playerState.pos).normalize();
-          const playerRight = new THREE.Vector3(Math.cos(playerState.yaw), 0, -Math.sin(playerState.yaw));
-          const pan = toBot.dot(playerRight);
-          audioEngine.playShoot(bot.weaponId, distToPlayer, pan);
+          if (distToPlayer < 48) {
+            _toBot.subVectors(pos, playerState.pos).normalize();
+            const pan = _toBot.dot(_playerRight);
+            audioEngine.playShoot(bot.weaponId, distToPlayer, pan);
+          }
 
-          // Tracer visual
-          const aimJitter = new THREE.Vector3(
-            (Math.random() - 0.5) * this.diff.spread * bestDist,
-            (Math.random() - 0.5) * this.diff.spread * bestDist * 0.7,
-            (Math.random() - 0.5) * this.diff.spread * bestDist
+          const spreadDist = this.diff.spread * dist;
+          _shotEnd.set(
+            tx + (Math.random() - 0.5) * spreadDist,
+            ty + (Math.random() - 0.5) * spreadDist * 0.7,
+            tz + (Math.random() - 0.5) * spreadDist
           );
-          const shotEnd = target.pos.clone().add(aimJitter);
-          if (this.cb.spawnTracer) this.cb.spawnTracer(eye, shotEnd, bot.team === 'alpha' ? 0x38bdf8 : 0xfbbf24);
+          if (this.cb.spawnTracer) {
+            this.cb.spawnTracer(_eye, _shotEnd, bot.team === 'alpha' ? 'alpha' : 'bravo');
+          }
 
-          // Accuracy roll scaled by distance & difficulty
-          const hitChance = Math.max(0.14, (0.62 - bestDist * 0.011) / (this.diff.spread * 11));
+          const hitChance = Math.max(0.14, (0.62 - dist * 0.011) / (this.diff.spread * 11));
           if (Math.random() < hitChance) {
             const dmg = Math.round((11 + Math.random() * 7) * this.diff.dmgMul);
-            if (target.isPlayer) {
+            if (isPlayer) {
               if (this.cb.onPlayerHit) this.cb.onPlayerHit(dmg, bot.name, pos);
             } else {
               const isHs = Math.random() < 0.16;
               const died = this.damageBot(
-                target.bot,
+                target,
                 isHs ? dmg * 2.2 : dmg,
                 bot.name,
                 bot.team,
@@ -278,7 +338,6 @@ export class BotManager {
         }
       } else {
         bot.reactTimer = Math.max(0, bot.reactTimer - dt * 2);
-        // Move toward waypoint
         const wp = this.mapData.waypoints[bot.waypointIdx];
         const dx = wp.x - pos.x;
         const dz = wp.z - pos.z;
@@ -294,14 +353,17 @@ export class BotManager {
         }
       }
 
-      // Wall & container collision
       resolveCircleCollision(pos, 0.48, this.mapData.colliders, 0);
 
-      // Walk leg animation
       bot.walkPhase += dt * 10;
       const swing = Math.sin(bot.walkPhase) * 0.35;
       bot.model.legL.rotation.x = swing;
       bot.model.legR.rotation.x = -swing;
     }
+  }
+
+  destroy() {
+    Object.values(this.assets.geo).forEach((g) => g.dispose());
+    Object.values(this.assets.mat).forEach((m) => m.dispose());
   }
 }
